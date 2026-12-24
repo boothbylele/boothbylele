@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="robots" content="noindex">
+<title>Event Gallery · Booth by Lele</title>
+<style>
+  @font-face{font-family:Inter;font-weight:400;src:url(fonts/Inter-Regular.woff) format('woff')}
+  @font-face{font-family:Inter;font-weight:500;src:url(fonts/Inter-Medium.woff) format('woff')}
+  @font-face{font-family:Inter;font-weight:600;src:url(fonts/Inter-SemiBold.woff) format('woff')}
+  @font-face{font-family:Inter;font-weight:700;src:url(fonts/Inter-Bold.woff) format('woff')}
+  :root{--mag:#FD65A5;--cyan:#00AEEF;--yel:#F9EE06;--card:#F4F7EE}
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html,body{margin:0;background:#fff;color:#000;font-family:Inter,-apple-system,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+  body{min-height:100dvh;display:flex;flex-direction:column;align-items:center;gap:18px;
+    padding:max(28px,env(safe-area-inset-top)) 14px max(36px,env(safe-area-inset-bottom))}
+  .bar{display:flex;width:min(300px,80vw);height:6px}
+  .bar i{flex:1} .bar i:nth-child(1){background:#E73D7D} .bar i:nth-child(2){background:#4DABE9} .bar i:nth-child(3){background:#FDFF64}
+  .bar i:nth-child(4){background:#000} .bar i:nth-child(5){background:#E73D7D}
+  h1{margin:0;font-size:clamp(24px,6vw,34px);font-weight:700;letter-spacing:-0.01em;text-transform:uppercase;text-align:center;max-width:900px}
+  .sub{margin:-8px 0 0;font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#666;text-align:center}
+  .tools{display:flex;flex-direction:column;align-items:center;gap:10px}
+  .btn{font:inherit;font-size:17px;font-weight:600;background:#000;color:#fff;border:0;width:min(320px,88vw);height:54px;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;text-decoration:none}
+  .btn:disabled{background:#8c8c8c;cursor:default}
+  label.opt{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+  label.opt input{width:18px;height:18px;accent-color:#000}
+  #prog{font-size:13px;color:#555;font-weight:500;min-height:18px;text-align:center}
+  .grid{width:min(1100px,100%);display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:14px 10px;margin-top:6px}
+  @media (min-width:700px){.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:22px 16px}}
+  .tile{display:block;position:relative;aspect-ratio:1/3;background:#eee;box-shadow:0 6px 16px rgba(0,0,0,.14);overflow:hidden}
+  .tile img{width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .4s}
+  .tile img.in{opacity:1}
+  .tile .live{position:absolute;left:6px;top:6px;background:#000;color:#fff;font-size:10px;font-weight:700;letter-spacing:.08em;padding:3px 6px}
+  .empty{max-width:340px;text-align:center;color:#666;font-size:15px;line-height:1.5;margin-top:30px}
+  .foot{margin-top:18px;font-size:12px;color:#999;text-align:center;letter-spacing:.04em;text-transform:uppercase}
+</style>
+</head>
+<body>
+  <div class="bar" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+  <h1 id="title">Event gallery</h1>
+  <p class="sub" id="sub">loading…</p>
+  <div class="tools" id="tools" hidden>
+    <button class="btn" id="dlAll">Download all</button>
+    <label class="opt" id="gifOpt"><input type="checkbox" id="withGif"> include live GIFs</label>
+    <div id="prog"></div>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="foot">Booth by Lele</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const q = new URLSearchParams(location.search);
+  const cloud = (q.get('c') || 'f6qum3qh').replace(/[^\w-]/g, '');
+  const key = (q.get('g') || '').replace(/[^\w-]/g, '');
+  const name = (q.get('n') || '').slice(0, 80);
+  const slug = (name || 'photo-booth').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'photo-booth';
+  if (name) { $('title').textContent = name; document.title = name + ' · Booth by Lele'; }
+  const base = k => `https://res.cloudinary.com/${cloud}/${k}/upload`;
+  const viewer = id => `watch.html?c=${encodeURIComponent(cloud)}&id=${encodeURIComponent(id)}`;
+
+  if (!key) { $('sub').textContent = ''; $('grid').outerHTML = '<p class="empty">This gallery link is missing part of its address. Please ask for the link again.</p>'; return; }
+
+  // every digital copy from the event is tagged g-<key>; Cloudinary lists a tag as JSON
+  const list = k => fetch(`https://res.cloudinary.com/${cloud}/${k}/list/g-${key}.json?t=${Date.now() / 6e4 | 0}`)
+    .then(r => r.ok ? r.json() : { resources: [] }).then(j => j.resources || []).catch(() => null);
+
+  let strips = [];
+  Promise.all([list('image'), list('video')]).then(([imgs, vids]) => {
+    if (imgs === null) { $('sub').textContent = ''; $('grid').outerHTML = '<p class="empty">Couldn’t load the photos — check your connection and refresh.</p>'; return; }
+    const live = new Set((vids || []).map(v => v.public_id));
+    strips = imgs.map(r => ({ id: r.public_id, at: r.created_at || '', live: live.has(r.public_id) }))
+                 .sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
+    const nLive = strips.filter(s => s.live).length;
+    if (!strips.length) { $('sub').textContent = ''; $('grid').outerHTML = '<p class="empty">No photos here yet. Strips show up a minute or two after they’re taken — check back soon ♡</p>'; return; }
+    $('sub').textContent = `${strips.length} photo strip${strips.length === 1 ? '' : 's'}` + (nLive ? ` · ${nLive} live` : '');
+    $('tools').hidden = false; $('gifOpt').hidden = !nLive;
+    const g = $('grid');
+    strips.forEach(s => {
+      const a = document.createElement('a'); a.className = 'tile'; a.href = viewer(s.id) + (s.live ? '&p=1' : '&t=i');
+      const im = new Image(); im.loading = 'lazy'; im.alt = 'photo strip'; im.onload = () => im.classList.add('in');
+      im.src = `${base('image')}/c_scale,w_300,q_auto,f_auto/${s.id}.jpg`;
+      a.appendChild(im);
+      if (s.live) { const b = document.createElement('span'); b.className = 'live'; b.textContent = 'LIVE'; a.appendChild(b); }
+      g.appendChild(a);
+    });
+  });
+
+  // ---- download all: zips the full-size strips (and GIFs) right in the browser ----
+  const PART = 120;   // files per zip, so phones don't run out of memory on big events
+  $('dlAll').onclick = async () => {
+    if (!window.JSZip) { $('prog').textContent = 'Download isn’t available right now — refresh and try again.'; return; }
+    const files = [];
+    strips.forEach((s, i) => {
+      const n = String(i + 1).padStart(3, '0');
+      files.push({ url: `${base('image')}/${s.id}.jpg`, name: `${slug}-${n}.jpg` });
+      if ($('withGif').checked && s.live) files.push({ url: `${base('video')}/w_600,fps_15/${s.id}.gif`, name: `${slug}-${n}-live.gif` });
+    });
+    const parts = Math.ceil(files.length / PART), btn = $('dlAll'); btn.disabled = true;
+    let failed = 0;
+    try {
+      for (let p = 0; p < parts; p++) {
+        const chunk = files.slice(p * PART, (p + 1) * PART), zip = new JSZip();
+        let done = 0, next = 0;
+        const worker = async () => {
+          while (next < chunk.length) {
+            const f = chunk[next++];
+            try { const r = await fetch(f.url); if (!r.ok) throw 0; zip.file(f.name, await r.blob(), { binary: true }); }
+            catch (e) { failed++; }
+            done++; $('prog').textContent = `Getting photos… ${p * PART + done} of ${files.length}`;
+          }
+        };
+        await Promise.all([worker(), worker(), worker(), worker()]);
+        $('prog').textContent = parts > 1 ? `Making zip ${p + 1} of ${parts}…` : 'Making the zip…';
+        const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });   // photos are already compressed
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+        a.download = parts > 1 ? `${slug}-part-${p + 1}.zip` : `${slug}.zip`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      }
+      $('prog').textContent = (parts > 1 ? `Done — ${parts} zip files downloaded.` : 'Done — check your downloads.') + (failed ? ` (${failed} file${failed === 1 ? '' : 's'} couldn’t be fetched; try again later.)` : '');
+    } catch (e) {
+      $('prog').textContent = 'Something went wrong making the zip. Try again, or on a computer.';
+    }
+    btn.disabled = false;
+  };
+})();
+</script>
+</body>
+</html>
