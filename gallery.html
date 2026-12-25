@@ -36,6 +36,13 @@
   .tile img.in{opacity:1}
   .tile .live{position:absolute;left:6px;top:6px;background:#000;color:#fff;font-size:10px;font-weight:700;letter-spacing:.08em;padding:3px 6px}
   .empty{max-width:340px;text-align:center;color:#666;font-size:15px;line-height:1.5;margin-top:30px}
+  .evMsg{margin:-6px 0 0;font-size:15px;line-height:1.45;color:#444;text-align:center;max-width:420px}
+  body.branded .bar i{background:var(--accent)!important}
+  body.branded .bar i:nth-child(2n){opacity:.55}
+  body.branded .btn{background:var(--accent);color:var(--accentText)}
+  body.branded .btn:disabled{background:#8c8c8c;color:#fff}
+  body.branded .tile .live{background:var(--accent);color:var(--accentText)}
+  body.branded label.opt input{accent-color:var(--accent)}
   .foot{margin-top:18px;font-size:12px;color:#999;text-align:center;letter-spacing:.04em;text-transform:uppercase}
 </style>
 </head>
@@ -43,6 +50,7 @@
   <div class="bar" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
   <h1 id="title">Event gallery</h1>
   <p class="sub" id="sub">loading…</p>
+  <p class="evMsg" id="evMsg" hidden></p>
   <div class="tools" id="tools" hidden>
     <button class="btn" id="dlAll">Download all</button>
     <label class="opt" id="gifOpt"><input type="checkbox" id="withGif"> include live GIFs</label>
@@ -61,8 +69,18 @@
   const name = (q.get('n') || '').slice(0, 80);
   const slug = (name || 'photo-booth').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'photo-booth';
   if (name) { $('title').textContent = name; document.title = name + ' · Booth by Lele'; }
+  // event message + accent colour (set per event on the booth dashboard)
+  const msg = (q.get('m') || '').slice(0, 160), acc = (q.get('a') || '').toLowerCase();
+  if (msg) { $('evMsg').textContent = msg; $('evMsg').hidden = false; }
+  if (/^[0-9a-f]{6}$/.test(acc)) {
+    const n = parseInt(acc, 16), lum = (0.2126 * (n >> 16) + 0.7152 * (n >> 8 & 255) + 0.0722 * (n & 255)) / 255;
+    document.documentElement.style.setProperty('--accent', '#' + acc);
+    document.documentElement.style.setProperty('--accentText', lum > 0.62 ? '#000' : '#fff');
+    document.body.classList.add('branded');
+  }
   const base = k => `https://res.cloudinary.com/${cloud}/${k}/upload`;
-  const viewer = id => `watch.html?c=${encodeURIComponent(cloud)}&id=${encodeURIComponent(id)}`;
+  const brand = ['n', 'm', 'a'].filter(k => q.get(k)).map(k => `&${k}=${encodeURIComponent(q.get(k))}`).join('');   // same branding on each strip's save page
+  const viewer = id => `watch.html?c=${encodeURIComponent(cloud)}&id=${encodeURIComponent(id)}${brand}`;
 
   if (!key) { $('sub').textContent = ''; $('grid').outerHTML = '<p class="empty">This gallery link is missing part of its address. Please ask for the link again.</p>'; return; }
 

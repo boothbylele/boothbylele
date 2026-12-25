@@ -39,11 +39,24 @@
   .btn.alt{background:#fff;color:#000;border:2px solid #000}
   .btn.alt:disabled{color:#8c8c8c;border-color:#8c8c8c;background:#fff}
   .err{color:#b00}
+  /* event branding (from the booth: ?n= event name, ?m= message, ?a= accent colour) */
+  [hidden]{display:none!important}
+  .evName{font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--accent,#000);text-align:center;max-width:320px;margin-bottom:-12px}
+  .evMsg{margin:-8px 0 0;font-size:15px;line-height:1.45;color:#444;text-align:center;max-width:320px}
+  body.branded .bar i{background:var(--accent)!important}
+  body.branded .bar i:nth-child(2n){opacity:.55}
+  body.branded .btn{background:var(--accent);color:var(--accentText)}
+  body.branded .btn.alt{background:#fff;color:#000;border-color:var(--accent)}
+  body.branded li:nth-child(1) b{background:var(--accent);color:var(--accentText)}
+  body.branded li:nth-child(2) b{background:#000;color:#fff}
+  body.branded li:nth-child(3) b{background:#fff;color:#000;box-shadow:inset 0 0 0 2px var(--accent)}
 </style>
 </head>
 <body>
   <div class="bar" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="evName" id="evName" hidden></div>
   <h1>Your photo strip</h1>
+  <p class="evMsg" id="evMsg" hidden></p>
   <div class="pair" id="pair"></div>
   <div class="btns" id="btns"></div>
   <div class="card">
@@ -62,6 +75,16 @@
   // t=i → photo only · default → live video · p=1 → the photo strip is there too
   const kinds = q.get('t') === 'i' ? ['image'] : (q.get('p') === '1' ? ['video', 'image'] : ['video']);
   const android = /Android/i.test(navigator.userAgent);   // Android: a plain download lands in the Gallery / Google Photos
+  // event branding sent by the booth
+  const evName = (q.get('n') || '').slice(0, 80), evMsg = (q.get('m') || '').slice(0, 160), acc = (q.get('a') || '').toLowerCase();
+  if (evName) { $('evName').textContent = evName; $('evName').hidden = false; document.title = 'Your Photo Strip · ' + evName; }
+  if (evMsg) { $('evMsg').textContent = evMsg; $('evMsg').hidden = false; }
+  if (/^[0-9a-f]{6}$/.test(acc)) {
+    const n = parseInt(acc, 16), lum = (0.2126 * (n >> 16) + 0.7152 * (n >> 8 & 255) + 0.0722 * (n & 255)) / 255;
+    document.documentElement.style.setProperty('--accent', '#' + acc);
+    document.documentElement.style.setProperty('--accentText', lum > 0.62 ? '#000' : '#fff');
+    document.body.classList.add('branded');
+  }
   if (!id) { $('btns').innerHTML = '<button class="btn" disabled>link is missing its photo</button>'; return; }
 
   // the live strip is stored as a video; Cloudinary hands it out as an animated GIF (the mp4 is the backup)
